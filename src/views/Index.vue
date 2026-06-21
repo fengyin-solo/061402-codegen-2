@@ -343,7 +343,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useInventoryStore } from '../store';
 
@@ -351,6 +351,8 @@ const inventoryStore = useInventoryStore();
 
 const activeCategory = ref('all');
 const selectedItem = ref(null);
+const isGameOver = ref(false);
+let gameTimer = null;
 
 const categories = [
   { key: 'all', label: '全部', icon: '📦' },
@@ -463,6 +465,14 @@ const addMessage = (content) => {
   }
 };
 
+const checkGameActive = () => {
+  if (isGameOver.value) {
+    ElMessage.warning('游戏已结束，请重新开始！');
+    return false;
+  }
+  return true;
+};
+
 const selectItem = (invItem) => {
   if (selectedItem.value?.slotIndex === invItem.slotIndex) {
     selectedItem.value = null;
@@ -520,6 +530,7 @@ const handleEquipSlotClick = (slot) => {
 };
 
 const gatherFood = () => {
+  if (!checkGameActive()) return;
   addMessage('开始采集食物...');
   const efficiency = inventoryStore.getGatherEfficiency('huntingKnife');
 
@@ -540,6 +551,7 @@ const gatherFood = () => {
 };
 
 const collectWater = () => {
+  if (!checkGameActive()) return;
   addMessage('开始收集淡水...');
 
   setTimeout(() => {
@@ -551,6 +563,7 @@ const collectWater = () => {
 };
 
 const chopWood = () => {
+  if (!checkGameActive()) return;
   if (!hasAxe.value) {
     ElMessage.warning('未装备斧头，效率较低！建议装备斧头提高效率。');
   }
@@ -577,6 +590,7 @@ const chopWood = () => {
 };
 
 const mineStone = () => {
+  if (!checkGameActive()) return;
   if (!hasPickaxe.value) {
     ElMessage.warning('未装备镐子，效率较低！建议装备镐子提高效率。');
   }
@@ -603,6 +617,7 @@ const mineStone = () => {
 };
 
 const gatherFiber = () => {
+  if (!checkGameActive()) return;
   addMessage('开始采集纤维...');
 
   setTimeout(() => {
@@ -614,6 +629,7 @@ const gatherFiber = () => {
 };
 
 const fish = () => {
+  if (!checkGameActive()) return;
   if (!hasFishingRod.value) {
     ElMessage.error('需要装备钓鱼竿才能钓鱼！');
     return;
@@ -639,6 +655,7 @@ const fish = () => {
 };
 
 const buildShelter = () => {
+  if (!checkGameActive()) return;
   const requirements = [
     { itemId: 'material_wood', quantity: 50 },
     { itemId: 'material_stone', quantity: 30 },
@@ -670,6 +687,7 @@ const buildShelter = () => {
 };
 
 const craftStoneAxe = () => {
+  if (!checkGameActive()) return;
   const requirements = [
     { itemId: 'material_wood', quantity: 20 },
     { itemId: 'material_stone', quantity: 15 },
@@ -692,6 +710,7 @@ const craftStoneAxe = () => {
 };
 
 const craftStonePickaxe = () => {
+  if (!checkGameActive()) return;
   const requirements = [
     { itemId: 'material_wood', quantity: 15 },
     { itemId: 'material_stone', quantity: 20 },
@@ -714,6 +733,7 @@ const craftStonePickaxe = () => {
 };
 
 const craftLeatherArmor = () => {
+  if (!checkGameActive()) return;
   const requirements = [
     { itemId: 'material_fiber', quantity: 30 },
     { itemId: 'material_wood', quantity: 10 },
@@ -736,6 +756,7 @@ const craftLeatherArmor = () => {
 };
 
 const exploreCell = (index) => {
+  if (!checkGameActive()) return;
   const cell = mapGrid.value[index];
   if (cell.explored) {
     ElMessage.info('这个区域已经探索过了');
@@ -836,53 +857,114 @@ const exploreCell = (index) => {
   });
 };
 
-onMounted(() => {
+const consumeResources = () => {
+  if (isGameOver.value) return;
+
+  let foodConsumed = 0;
+  let waterConsumed = 0;
+
+  const priorityFoods = ['food_berry', 'food_coconut', 'food_fish', 'food_meat'];
+  for (const foodId of priorityFoods) {
+    const count = inventoryStore.getItemCount(foodId);
+    if (count > 0 && foodConsumed < 5) {
+      const need = 5 - foodConsumed;
+      const remove = Math.min(count, need);
+      inventoryStore.removeItem(foodId, remove);
+      foodConsumed += remove;
+    }
+  }
+
+  const waterCount = inventoryStore.getItemCount('resource_water');
+  if (waterCount > 0) {
+    const remove = Math.min(waterCount, 5);
+    inventoryStore.removeItem('resource_water', remove);
+    waterConsumed += remove;
+  }
+
+  addMessage(`消耗了 ${foodConsumed} 食物和 ${waterConsumed} 水`);
+
+  if (foodConsumed < 5 || waterConsumed < 5) {
+    handleGameOver();
+  }
+};
+
+const handleGameOver = () => {
+  if (isGameOver.value) return;
+
+  isGameOver.value = true;
+  if (gameTimer) {
+    clearInterval(gameTimer);
+    gameTimer = null;
+  }
+
+  addMessage('💀 游戏结束：食物或水已耗尽！');
+
+  ElMessageBox.alert(
+    '你的食物或水耗尽了，游戏结束！',
+    '游戏结束',
+    {
+      confirmButtonText: '重新开始',
+      type: 'error',
+      closeOnClickModal: false,
+      closeOnPressEscape: false,
+      showClose: false
+    }
+  ).then(() => {
+    restartGame();
+  }).catch(() => {
+    restartGame();
+  });
+};
+
+const restartGame = () => {
+  isGameOver.value = false;
+
+  inventoryStore.resetInventory();
+
+  messageLog.value = [
+    { time: '00:00', content: '你来到了一个荒岛，开始你的生存之旅吧！' }
+  ];
+
+  mapGrid.value = [
+    { type: 'forest', icon: '🌳', explored: true, exploring: false },
+    { type: 'forest', icon: '🌳', explored: true, exploring: false },
+    { type: 'mountain', icon: '🏔️', explored: false, exploring: false },
+    { type: 'ocean', icon: '🌊', explored: false, exploring: false },
+    { type: 'camp', icon: '🏠', explored: true, exploring: false },
+    { type: 'forest', icon: '🌳', explored: false, exploring: false },
+    { type: 'ocean', icon: '🌊', explored: false, exploring: false },
+    { type: 'mountain', icon: '🏔️', explored: false, exploring: false },
+    { type: 'forest', icon: '🌳', explored: false, exploring: false }
+  ];
+
+  selectedItem.value = null;
+  activeCategory.value = 'all';
+
   addMessage('欢迎来到海岛生存游戏！');
   addMessage('提示：装备工具可以大幅提高采集效率，注意工具耐久哦！');
 
-  setInterval(() => {
-    let foodConsumed = 0;
-    let waterConsumed = 0;
+  startGameTimer();
+};
 
-    const priorityFoods = ['food_berry', 'food_coconut', 'food_fish', 'food_meat'];
-    for (const foodId of priorityFoods) {
-      const count = inventoryStore.getItemCount(foodId);
-      if (count > 0 && foodConsumed < 5) {
-        const need = 5 - foodConsumed;
-        const remove = Math.min(count, need);
-        inventoryStore.removeItem(foodId, remove);
-        foodConsumed += remove;
-      }
-    }
+const startGameTimer = () => {
+  if (gameTimer) {
+    clearInterval(gameTimer);
+    gameTimer = null;
+  }
+  gameTimer = setInterval(consumeResources, 60000);
+};
 
-    const waterCount = inventoryStore.getItemCount('resource_water');
-    if (waterCount > 0) {
-      const remove = Math.min(waterCount, 5);
-      inventoryStore.removeItem('resource_water', remove);
-      waterConsumed += remove;
-    }
+onMounted(() => {
+  addMessage('欢迎来到海岛生存游戏！');
+  addMessage('提示：装备工具可以大幅提高采集效率，注意工具耐久哦！');
+  startGameTimer();
+});
 
-    addMessage(`消耗了 ${foodConsumed} 食物和 ${waterConsumed} 水`);
-
-    if (foodConsumed < 5 || waterConsumed < 5) {
-      ElMessageBox.alert(
-        '你的食物或水耗尽了，游戏结束！',
-        '游戏结束',
-        {
-          confirmButtonText: '重新开始',
-          type: 'error'
-        }
-      ).then(() => {
-        inventoryStore.resetInventory();
-        messageLog.value = [{ time: '00:00', content: '你来到了一个荒岛，开始你的生存之旅吧！' }];
-        mapGrid.value.forEach((cell, i) => {
-          cell.explored = i === 0 || i === 1 || i === 4;
-          cell.exploring = false;
-        });
-        addMessage('重新开始游戏！');
-      });
-    }
-  }, 60000);
+onUnmounted(() => {
+  if (gameTimer) {
+    clearInterval(gameTimer);
+    gameTimer = null;
+  }
 });
 </script>
 
