@@ -1,5 +1,66 @@
 // 全局类型定义
 
+export type ItemCategory = 'food' | 'material' | 'tool' | 'equipment' | 'resource';
+
+export type EquipSlot = 'weapon' | 'tool' | 'armor' | 'accessory';
+
+export interface BaseItem {
+  id: string;
+  name: string;
+  icon: string;
+  category: ItemCategory;
+  description: string;
+  stackable: boolean;
+  maxStack: number;
+}
+
+export interface ToolItem extends BaseItem {
+  category: 'tool';
+  durability: number;
+  maxDurability: number;
+  efficiency: number;
+  toolType: 'axe' | 'pickaxe' | 'fishingRod' | 'huntingKnife';
+}
+
+export interface EquipmentItem extends BaseItem {
+  category: 'equipment';
+  equipSlot: EquipSlot;
+  durability: number;
+  maxDurability: number;
+  bonus: {
+    gatherBonus?: number;
+    defenseBonus?: number;
+    explorationBonus?: number;
+  };
+}
+
+export interface InventoryItem {
+  item: BaseItem | ToolItem | EquipmentItem;
+  quantity: number;
+  slotIndex: number;
+}
+
+export interface EquippedItems {
+  weapon: InventoryItem | null;
+  tool: InventoryItem | null;
+  armor: InventoryItem | null;
+  accessory: InventoryItem | null;
+}
+
+export interface InventoryState {
+  items: InventoryItem[];
+  equipped: EquippedItems;
+  maxSlots: number;
+  carryCapacity: number;
+  currentWeight: number;
+}
+
+export interface BuildRequirement {
+  itemId: string;
+  quantity: number;
+  equipped?: boolean;
+}
+
 export interface User {
   id: number;
   username: string;
